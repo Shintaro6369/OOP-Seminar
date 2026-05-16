@@ -4,6 +4,7 @@ import com.example.test_student_management.model.Student;
 import com.example.test_student_management.repository.StudentRepository;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
@@ -20,6 +21,7 @@ import java.sql.SQLException;
 public class StudentController {
     private static final int PAGE_SIZE = 10;
 
+    @FXML private TextField searchField; // Added feature hook
     @FXML private TextField idField;
     @FXML private TextField studentNumberField;
     @FXML private TextField firstNameField;
@@ -41,6 +43,7 @@ public class StudentController {
 
     private final StudentRepository repository = new StudentRepository();
     private final ObservableList<Student> students = FXCollections.observableArrayList();
+    private FilteredList<Student> filteredStudents; // Added feature wrapper
 
     @FXML
     public void initialize() {
@@ -52,7 +55,34 @@ public class StudentController {
         yearLevelColumn.setCellValueFactory(new PropertyValueFactory<>("yearLevel"));
         emailColumn.setCellValueFactory(new PropertyValueFactory<>("email"));
         phoneColumn.setCellValueFactory(new PropertyValueFactory<>("phone"));
-        studentTable.setItems(students);
+        
+        // Initialize the filterable dataset wrapper targeting our core list
+        filteredStudents = new FilteredList<>(students, p -> true);
+        studentTable.setItems(filteredStudents);
+        
+        // Live search text listener logic
+        searchField.textProperty().addListener((observable, oldValue, newValue) -> {
+            filteredStudents.setPredicate(student -> {
+                if (newValue == null || newValue.trim().isEmpty()) {
+                    return true;
+                }
+                String lowerCaseFilter = newValue.toLowerCase().trim();
+
+                if (String.valueOf(student.getId()).contains(lowerCaseFilter)) {
+                    return true;
+                } else if (student.getStudentNumber() != null && student.getStudentNumber().toLowerCase().contains(lowerCaseFilter)) {
+                    return true;
+                } else if (student.getFirstName() != null && student.getFirstName().toLowerCase().contains(lowerCaseFilter)) {
+                    return true;
+                } else if (student.getLastName() != null && student.getLastName().toLowerCase().contains(lowerCaseFilter)) {
+                    return true;
+                } else if (student.getCourse() != null && student.getCourse().toLowerCase().contains(lowerCaseFilter)) {
+                    return true;
+                }
+                return false; // Record does not match query
+            });
+        });
+
         studentTable.getSelectionModel().selectedItemProperty().addListener((obs, oldValue, selected) -> populateForm(selected));
         studentPagination.setPageFactory(this::createPage);
         studentPagination.currentPageIndexProperty().addListener((obs, oldIndex, newIndex) -> {
@@ -135,6 +165,7 @@ public class StudentController {
         int offset = pageIndex * PAGE_SIZE;
         students.setAll(repository.findPage(PAGE_SIZE, offset));
         studentTable.getSelectionModel().clearSelection();
+        searchField.clear(); // Resets search when flipping pages to prevent index mismatches
     }
 
     private Student buildStudent(boolean includeId) {
